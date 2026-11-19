@@ -74,8 +74,8 @@ def _report_context(request):
     default_preset = "this_month" if period == "monthly" else "today"
     date_range = periods.resolve(request, default=default_preset)
 
-    scope = (Ticket.objects.in_range(date_range.start, date_range.end)
-             .select_related("assignee"))
+    scope = (Ticket.objects.for_export(date_range.start, date_range.end)
+             .select_related("assignee", "created_by"))
 
     company = request.GET.get("company", "").strip()
     if company:
@@ -99,6 +99,7 @@ def _report_context(request):
             "problem": scope.filter(ticket_type=Ticket.Type.PROBLEM).count(),
             "feature": scope.filter(ticket_type=Ticket.Type.FEATURE).count(),
             "relocation": scope.filter(ticket_type=Ticket.Type.RELOCATION).count(),
+            "change_request": scope.filter(ticket_type=Ticket.Type.CHANGE_REQUEST).count(),
         },
         "tickets": list(scope),
         "agents": _agent_performance(scope, "total"),

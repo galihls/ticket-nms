@@ -53,7 +53,7 @@
           </div>
         </div>
         <div class="card__body">
-          <div class="choice-cards" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+          <div class="choice-cards" style="grid-template-columns:repeat(2,minmax(0,1fr))">
             {% for radio in form.ticket_type %}
               <label class="choice-card">
                 {{ radio.tag }}
@@ -70,6 +70,12 @@
                            stroke-linecap="round" stroke-linejoin="round" width="17" height="17"
                            aria-hidden="true">
                         <path d="M14 3l3 3-3 3M17 6H7a4 4 0 0 0-4 4M6 17l-3-3 3-3M3 14h10a4 4 0 0 0 4-4"/>
+                      </svg>
+                    {% elif radio.data.value == "CR" %}
+                      <svg viewBox="0 0 20 20" fill="none" stroke="var(--info, #2563eb)" stroke-width="1.7"
+                           stroke-linecap="round" stroke-linejoin="round" width="17" height="17"
+                           aria-hidden="true">
+                        <path d="M4 6h12M4 10h8M4 14h6"/><path d="M14.5 11.5 17 14l-2.5 2.5"/><path d="M12 14h5"/>
                       </svg>
                     {% else %}
                       <svg viewBox="0 0 20 20" fill="none" stroke="var(--teal-600)" stroke-width="1.7"
@@ -90,6 +96,8 @@
                       Service disruptions or hardware incidents requiring technical resolution.
                     {% elif radio.data.value == "RC" %}
                       Device relocation or dismantling.
+                    {% elif radio.data.value == "CR" %}
+                      Planned configuration changes, upgrades, or maintenance requests.
                     {% else %}
                       New feature requests or adjustments to the system.
                     {% endif %}
@@ -198,8 +206,9 @@
             Format <span class="mono strong">[Year][Code][Sequence]</span><br>
             <span class="mono">{% now "y" %}</span> — current year<br>
             <span class="mono">PR</span> — Problem ·
-            <span class="mono">RC</span> — Relocation ·
             <span class="mono">FR</span> — Feature Request<br>
+            <span class="mono">RC</span> — Relocation ·
+            <span class="mono">CR</span> — Change Request<br>
             <span class="mono">0001</span> — sequence number per year
           </div>
         </div>

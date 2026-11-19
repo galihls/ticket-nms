@@ -18,6 +18,14 @@ class TicketQuerySet(models.QuerySet):
             models.Q(closed_at__gte=start, closed_at__lte=end)
         ).distinct()
 
+    def for_export(self, start, end):
+        """Tiket pada rentang tanggal ATAU tiket pending (Open/Outstanding) dari hari kapan pun."""
+        return self.filter(
+            models.Q(opened_at__gte=start, opened_at__lte=end) |
+            models.Q(closed_at__gte=start, closed_at__lte=end) |
+            ~models.Q(status=Ticket.Status.CLOSED)
+        ).distinct()
+
     def open(self):
         return self.filter(status=Ticket.Status.OPEN)
 
@@ -40,7 +48,7 @@ class TicketQuerySet(models.QuerySet):
         two_months_ago = now - timedelta(days=60)
 
         pr_fr_stale = models.Q(
-            ticket_type__in=[Ticket.Type.PROBLEM, Ticket.Type.FEATURE],
+            ticket_type__in=[Ticket.Type.PROBLEM, Ticket.Type.FEATURE, Ticket.Type.CHANGE_REQUEST],
             opened_at__lte=five_days_ago,
         )
         rc_stale = models.Q(
@@ -126,6 +134,7 @@ class Ticket(TimeStampedModel):
         PROBLEM = "PR", "Problem"
         FEATURE = "FR", "Feature Request"
         RELOCATION = "RC", "Relocation"
+        CHANGE_REQUEST = "CR", "Change Request"
 
     class Status(models.TextChoices):
         OPEN = "open", "Open"
@@ -280,6 +289,8 @@ class Ticket(TimeStampedModel):
             return "badge--danger"
         elif self.ticket_type == self.Type.RELOCATION:
             return "badge--warn"
+        elif self.ticket_type == self.Type.CHANGE_REQUEST:
+            return "badge--info"
         return "badge--teal"
 
     @property
@@ -288,11 +299,11 @@ class Ticket(TimeStampedModel):
 
     @property
     def is_high_priority(self):
-        """True jika tiket belum closed dan masuk kriteria High Priority (PR/FR > 5 hari, RC > 2 bulan)."""
+        """True jika tiket belum closed dan masuk kriteria High Priority (PR/FR/CR > 5 hari, RC > 2 bulan)."""
         if self.is_closed:
             return False
         now = timezone.now()
-        if self.ticket_type in (self.Type.PROBLEM, self.Type.FEATURE):
+        if self.ticket_type in (self.Type.PROBLEM, self.Type.FEATURE, self.Type.CHANGE_REQUEST):
             return self.opened_at <= now - timedelta(days=5)
         elif self.ticket_type == self.Type.RELOCATION:
             return self.opened_at <= now - timedelta(days=60)

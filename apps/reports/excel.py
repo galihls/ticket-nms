@@ -105,7 +105,8 @@ def _sheet_rekap(wb, ctx):
     _header_row(ws, row_no, ["Type", "Code", "Count", ""])
     for label, code, value in [("Problem", "PR", ctx["type_counts"]["problem"]),
                                ("Feature Request", "FR", ctx["type_counts"]["feature"]),
-                               ("Relocation", "RC", ctx["type_counts"]["relocation"])]:
+                               ("Relocation", "RC", ctx["type_counts"]["relocation"]),
+                               ("Change Request", "CR", ctx["type_counts"]["change_request"])]:
         row_no += 1
         ws.cell(row=row_no, column=1, value=label)
         ws.cell(row=row_no, column=2, value=code).alignment = Alignment(horizontal="center")

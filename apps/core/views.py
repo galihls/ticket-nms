@@ -70,6 +70,7 @@ def dashboard(request):
             "problem": scope.filter(ticket_type=Ticket.Type.PROBLEM).count(),
             "feature": scope.filter(ticket_type=Ticket.Type.FEATURE).count(),
             "relocation": scope.filter(ticket_type=Ticket.Type.RELOCATION).count(),
+            "change_request": scope.filter(ticket_type=Ticket.Type.CHANGE_REQUEST).count(),
         },
         "urgent_tickets": Ticket.objects.high_priority()
                                        .select_related("assignee")[:5],

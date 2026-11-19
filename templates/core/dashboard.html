@@ -78,11 +78,15 @@
         {% include "partials/_donut.html" %}
       </div>
       <div class="card__footer">
-        <span>Problem <strong>{{ type_counts.problem }}</strong></span>
+        <span>PR <strong>{{ type_counts.problem }}</strong></span>
         <span class="muted">·</span>
-        <span>Feature Request <strong>{{ type_counts.feature }}</strong></span>
+        <span>FR <strong>{{ type_counts.feature }}</strong></span>
+        <span class="muted">·</span>
+        <span>RC <strong>{{ type_counts.relocation }}</strong></span>
+        <span class="muted">·</span>
+        <span>CR <strong>{{ type_counts.change_request }}</strong></span>
         <span class="spacer"></span>
-        <span class="muted">Format {% now "y" %}PR#### / {% now "y" %}FR####</span>
+        <span class="muted">Format {% now "y" %}PR/FR/RC/CR####</span>
       </div>
     </div>
 
