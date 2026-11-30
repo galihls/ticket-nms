@@ -189,19 +189,24 @@ EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Ticketing NMS <helpdesk@initech.co.id>")
 
 
-# ── Single Sign-On Office 365 ─────────────────────────────────────────────
-# Integrasi SAML 2.0 / OIDC sesungguhnya menyusul setelah tenant & app
-# registration dari tim IT tersedia. Selama DEMO_MODE aktif, tombol SSO
-# memakai jalur bypass lokal supaya alur login tetap bisa diperagakan.
-
+# ── Single Sign-On Office 365 (Microsoft Entra ID / OIDC) ────────────────
+# Metadata publik yang aman dikirim ke template (tanpa credential rahasia).
 SSO = {
     "ENABLED": env.bool("SSO_ENABLED", default=False),
     "PROVIDER": "Microsoft 365",
     "PROTOCOL": env("SSO_PROTOCOL", default="OIDC"),
     "TENANT_DOMAIN": env("SSO_TENANT_DOMAIN", default="initech.co.id"),
+    "AUTO_CREATE_USER": env.bool("SSO_AUTO_CREATE_USER", default=True),
     "DEMO_MODE": env.bool("SSO_DEMO_MODE", default=False),
     "DEMO_USERNAME": env("SSO_DEMO_USERNAME", default="rizky.pratama"),
 }
+
+# Credential Microsoft Entra ID disimpan terpisah agar tidak pernah masuk
+# ke template context dan otomatis disamarkan pada error report Django.
+SSO_TENANT_ID = env("SSO_TENANT_ID", default="")
+SSO_CLIENT_ID = env("SSO_CLIENT_ID", default="")
+SSO_CLIENT_SECRET = env("SSO_CLIENT_SECRET", default="")
+SSO_REDIRECT_URI = env("SSO_REDIRECT_URI", default="")
 
 
 # ── Integrasi Zabbix (dipakai mulai Fase 2) ───────────────────────────────

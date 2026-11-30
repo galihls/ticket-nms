@@ -71,6 +71,8 @@
         Sign in to {{ APP_NAME }} to start working.
       </p>
 
+      {% include "partials/messages.html" %}
+
       <!-- Pesan error non-field -->
       {% if form.non_field_errors %}
         <div class="alert alert--error" role="alert">
