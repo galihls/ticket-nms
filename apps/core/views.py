@@ -7,6 +7,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from apps.accounts.scoring import compute_agent_scores
 from apps.solutions.models import Article
 from apps.tickets.models import Ticket
 
@@ -55,6 +56,10 @@ def dashboard(request):
         ("other", "Other", problem_counts["other"]),
     ]
 
+    _, top_agents, _ = compute_agent_scores(
+        start=date_range.start, end=date_range.end, include_zero=False,
+    )
+
     context = {
         "page_title": "Dashboard",
         "breadcrumb": [("Dashboard", None)],
@@ -72,6 +77,7 @@ def dashboard(request):
             "relocation": scope.filter(ticket_type=Ticket.Type.RELOCATION).count(),
             "change_request": scope.filter(ticket_type=Ticket.Type.CHANGE_REQUEST).count(),
         },
+        "top_agents": top_agents[:3],
         "urgent_tickets": Ticket.objects.high_priority()
                                        .select_related("assignee")[:5],
         "activities": ActivityLog.objects.select_related("actor")[:4],
