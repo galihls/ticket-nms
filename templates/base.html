@@ -6,7 +6,7 @@
   <title>{% block title %}{{ page_title|default:"Dashboard" }} · {{ APP_NAME }}{% endblock %}</title>
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" href="{% static 'img/logo.jpg' %}">
-  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=20261201">
   {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -51,7 +51,7 @@
 {% include "partials/messages.html" %}
 
 <script src="{% static 'js/vendor/htmx.min.js' %}" defer></script>
-<script src="{% static 'js/app.js' %}" defer></script>
+<script src="{% static 'js/app.js' %}?v=20261201" defer></script>
 {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -8,31 +8,29 @@
 {% endblock %}
 
 {% block page_actions %}
-  <div style="display: flex; gap: 8px;">
-    <a href="{% url 'reports:download' %}?{% qs %}&type=detail" class="btn btn--primary" title="Detailed table of all tickets">
+  <a href="{% url 'reports:download' %}?{% qs %}&type=detail" class="btn btn--primary" title="Detailed table of all tickets">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 3v9M6.5 8.8 10 12.3l3.5-3.5"/><path d="M3.5 13.5v2a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-2"/>
+    </svg>
+    Ticket Details
+  </a>
+  <a href="{% url 'reports:download' %}?{% qs %}&type=rekap" class="btn btn--secondary" title="Summary of counts and percentages">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 3v9M6.5 8.8 10 12.3l3.5-3.5"/><path d="M3.5 13.5v2a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-2"/>
+    </svg>
+    Summary
+  </a>
+  {% if is_admin %}
+    <a href="{% url 'reports:download' %}?{% qs %}&type=agent" class="btn btn--secondary" title="Agent performance statistics">
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M10 3v9M6.5 8.8 10 12.3l3.5-3.5"/><path d="M3.5 13.5v2a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-2"/>
       </svg>
-      Ticket Details
+      Agent Performance
     </a>
-    <a href="{% url 'reports:download' %}?{% qs %}&type=rekap" class="btn btn--secondary" title="Summary of counts and percentages">
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
-           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M10 3v9M6.5 8.8 10 12.3l3.5-3.5"/><path d="M3.5 13.5v2a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-2"/>
-      </svg>
-      Summary
-    </a>
-    {% if is_admin %}
-      <a href="{% url 'reports:download' %}?{% qs %}&type=agent" class="btn btn--secondary" title="Agent performance statistics">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
-             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M10 3v9M6.5 8.8 10 12.3l3.5-3.5"/><path d="M3.5 13.5v2a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-2"/>
-        </svg>
-        Agent Performance
-      </a>
-    {% endif %}
-  </div>
+  {% endif %}
 {% endblock %}
 
 {% block content %}
@@ -84,7 +82,7 @@
   </div>
 </div>
 
-<div class="grid grid--2 mb-3" style="grid-template-columns: minmax(0,1.15fr) minmax(0,1fr)">
+<div class="grid grid--split-left mb-3">
   <div class="card">
     <div class="card__header">
       <div>

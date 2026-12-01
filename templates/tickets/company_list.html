@@ -38,9 +38,9 @@
 
 {# ── Filter and Search Bar ────────────────────────────────────────────── #}
 <div class="filterbar mb-3">
-  <form method="get" class="row" style="gap:8px;width:100%;align-items:center">
+  <form method="get" class="row row--wrap" style="gap:8px;width:100%;align-items:center">
     <label for="company-q" class="sr-only">Search</label>
-    <div style="position:relative;width:320px">
+    <div style="position:relative;flex:1 1 200px;max-width:340px;width:100%">
       <input type="search" name="q" id="company-q" value="{{ query }}" class="form-input"
              placeholder="Search company by name, code, or PIC…"
              style="height:32px;font-size:13px;padding-left:32px">

@@ -22,10 +22,17 @@
            placeholder="Search tickets, subject, or solutions…">
   </form>
 
-  <a href="{% url 'tickets:create' %}" class="btn btn--primary btn--sm">
+  <a href="{% url 'core:search' %}" class="btn btn--ghost btn--icon topbar__search-btn" aria-label="Search">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" aria-hidden="true">
+      <circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.3 3.3"/>
+    </svg>
+  </a>
+
+  <a href="{% url 'tickets:create' %}" class="btn btn--primary btn--sm topbar__new-btn" aria-label="New Ticket">
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9"
          stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
-    New Ticket
+    <span class="topbar__new-label">New Ticket</span>
   </a>
 
   <!-- Global notifications -->

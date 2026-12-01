@@ -7,17 +7,17 @@
   /* Menu samping di layar sempit -------------------------------------- */
   function bindSidebar() {
     var toggle = document.querySelector("[data-nav-toggle]");
-    var scrim = document.querySelector("[data-nav-close]");
+    var closers = document.querySelectorAll("[data-nav-close]");
     if (toggle) {
       toggle.addEventListener("click", function () {
         document.body.classList.toggle("nav-open");
       });
     }
-    if (scrim) {
-      scrim.addEventListener("click", function () {
+    closers.forEach(function (el) {
+      el.addEventListener("click", function () {
         document.body.classList.remove("nav-open");
       });
-    }
+    });
   }
 
   /* Menu dropdown (pengguna & notifikasi) ------------------------------ */

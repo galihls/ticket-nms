@@ -7,7 +7,7 @@
 <div class="ticket-layout">
 
   <div class="card">
-    <div class="card__body" style="padding:28px 32px">
+    <div class="card__body article-body">
       <div class="row row--wrap mb-2" style="gap:8px">
         <span class="badge {{ article.category_badge }}">{{ article.category_label }}</span>
         {% if article.status != "published" %}
@@ -15,7 +15,7 @@
         {% endif %}
       </div>
 
-      <h1 style="font-size:26px;line-height:1.3">{{ article.title }}</h1>
+      <h1 class="article-title">{{ article.title }}</h1>
 
       {% if article.summary %}
         <p class="mt-1" style="font-size:14.5px;color:var(--ink-500)">{{ article.summary }}</p>

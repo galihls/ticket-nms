@@ -20,7 +20,7 @@
 <form method="post" novalidate data-guard>
   {% csrf_token %}
 
-  <div class="grid" style="grid-template-columns: minmax(0,1fr) 300px; align-items:start">
+  <div class="ticket-layout">
 
     <div class="stack">
       {% if form.errors %}
@@ -53,7 +53,7 @@
           </div>
         </div>
         <div class="card__body">
-          <div class="choice-cards" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+          <div class="choice-cards choice-cards--2">
             {% for radio in form.ticket_type %}
               <label class="choice-card">
                 {{ radio.tag }}
