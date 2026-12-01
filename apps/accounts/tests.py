@@ -1,3 +1,6 @@
+import base64
+import json
+import time
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
@@ -26,10 +29,28 @@ SSO_TEST_SETTINGS = {
 }
 
 
-def _mock_response(status_code, payload):
+def _make_id_token(claims):
+    header = base64.urlsafe_b64encode(json.dumps({"alg": "RS256", "typ": "JWT"}).encode()).rstrip(b"=").decode()
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).rstrip(b"=").decode()
+    return f"{header}.{payload}.signature"
+
+
+def _mock_token_response(status_code, claims=None, extra=None):
     resp = MagicMock()
     resp.status_code = status_code
-    resp.json.return_value = payload
+    body = {}
+    if claims is not None:
+        base_claims = {
+            "iss": "https://login.microsoftonline.com/test-tenant-id-123/v2.0",
+            "aud": "test-client-id-456",
+            "tid": "test-tenant-id-123",
+            "exp": int(time.time()) + 3600,
+        }
+        base_claims.update(claims)
+        body["id_token"] = _make_id_token(base_claims)
+    if extra:
+        body.update(extra)
+    resp.json.return_value = body
     return resp
 
 
@@ -48,7 +69,7 @@ class MicrosoftSSOTests(TestCase):
         self.assertContains(resp, 'name="username"')
         self.assertNotContains(resp, "test-client-secret-789")
 
-    def test_sso_login_redirects_to_entra_id_with_pkce_and_https_redirect_uri(self):
+    def test_sso_login_redirects_to_entra_id_with_pure_oidc_scope_and_pkce(self):
         resp = self.client.get(self.sso_login_url + "?next=/tiket/")
         self.assertEqual(resp.status_code, 302)
 
@@ -59,13 +80,14 @@ class MicrosoftSSOTests(TestCase):
 
         qs = parse_qs(parsed.query)
         self.assertEqual(qs["client_id"], ["test-client-id-456"])
-        self.assertEqual(qs["response_type"], ["code"])
+        self.assertEqual(qs["scope"], ["openid profile email"])
         self.assertEqual(qs["code_challenge_method"], ["S256"])
         self.assertEqual(
             qs["redirect_uri"],
             ["https://ticket.initech.co.id/akun/masuk/sso/callback/"],
         )
         self.assertEqual(qs["state"][0], self.client.session["sso_state"])
+        self.assertEqual(qs["nonce"][0], self.client.session["sso_nonce"])
         self.assertTrue(self.client.session["sso_code_verifier"])
         self.assertEqual(self.client.session["sso_next"], "/tiket/")
 
@@ -83,21 +105,18 @@ class MicrosoftSSOTests(TestCase):
         self.assertContains(resp, "Microsoft 365 sign-in was cancelled")
         self.assertNotIn("_auth_user_id", self.client.session)
 
-    @patch("apps.accounts.sso.requests.get")
     @patch("apps.accounts.sso.requests.post")
-    def test_sso_callback_auto_creates_regular_agent_and_logs_in(self, mock_post, mock_get):
-        mock_post.return_value = _mock_response(200, {"access_token": "ms-access-token"})
-        mock_get.return_value = _mock_response(200, {
-            "mail": "Budi.Santoso@initech.co.id",
-            "givenName": "Budi",
-            "surname": "Santoso",
-            "jobTitle": "Network Engineer",
-            "department": "NOC",
-            "mobilePhone": "081234567890",
-        })
-
+    def test_sso_callback_auto_creates_regular_agent_from_id_token(self, mock_post):
         start = self.client.get(self.sso_login_url + "?next=/tiket/")
-        state = parse_qs(urlparse(start["Location"]).query)["state"][0]
+        qs = parse_qs(urlparse(start["Location"]).query)
+        state, nonce = qs["state"][0], qs["nonce"][0]
+
+        mock_post.return_value = _mock_token_response(200, {
+            "nonce": nonce,
+            "email": "Budi.Santoso@initech.co.id",
+            "given_name": "Budi",
+            "family_name": "Santoso",
+        })
 
         resp = self.client.get(f"{self.sso_callback_url}?code=auth-code-1&state={state}")
         self.assertRedirects(resp, "/tiket/")
@@ -106,28 +125,27 @@ class MicrosoftSSOTests(TestCase):
         self.assertEqual(user.username, "budi.santoso")
         self.assertEqual(user.first_name, "Budi")
         self.assertEqual(user.last_name, "Santoso")
-        self.assertEqual(user.position, "Network Engineer")
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
         self.assertFalse(user.has_usable_password())
         self.assertTrue(ActivityLog.objects.filter(actor=user, verb=ActivityLog.Verb.LOGIN).exists())
 
-    @patch("apps.accounts.sso.requests.get")
     @patch("apps.accounts.sso.requests.post")
-    def test_sso_callback_links_existing_user_and_preserves_admin_role(self, mock_post, mock_get):
+    def test_sso_callback_links_existing_user_and_preserves_admin_role(self, mock_post):
         existing = User.objects.create_superuser(
             username="angga",
             email="angga@initech.co.id",
             password="LocalPassword!123",
         )
-        mock_post.return_value = _mock_response(200, {"access_token": "ms-access-token"})
-        mock_get.return_value = _mock_response(200, {
-            "userPrincipalName": "ANGGA@initech.co.id",
-            "displayName": "Galih Angga",
-        })
-
         start = self.client.get(self.sso_login_url)
-        state = parse_qs(urlparse(start["Location"]).query)["state"][0]
+        qs = parse_qs(urlparse(start["Location"]).query)
+        state, nonce = qs["state"][0], qs["nonce"][0]
+
+        mock_post.return_value = _mock_token_response(200, {
+            "nonce": nonce,
+            "preferred_username": "ANGGA@initech.co.id",
+            "name": "Galih Angga",
+        })
 
         resp = self.client.get(f"{self.sso_callback_url}?code=auth-code-2&state={state}")
         self.assertRedirects(resp, reverse("core:dashboard"))
@@ -140,36 +158,53 @@ class MicrosoftSSOTests(TestCase):
         self.assertEqual(existing.last_name, "Angga")
         self.assertEqual(int(self.client.session["_auth_user_id"]), existing.pk)
 
-    @patch("apps.accounts.sso.requests.get")
     @patch("apps.accounts.sso.requests.post")
-    def test_sso_callback_blocks_external_domain(self, mock_post, mock_get):
-        mock_post.return_value = _mock_response(200, {"access_token": "ms-access-token"})
-        mock_get.return_value = _mock_response(200, {
-            "mail": "outsider@gmail.com",
-            "displayName": "Outsider",
-        })
-
+    def test_sso_callback_rejects_mismatched_nonce(self, mock_post):
         start = self.client.get(self.sso_login_url)
         state = parse_qs(urlparse(start["Location"]).query)["state"][0]
+
+        mock_post.return_value = _mock_token_response(200, {
+            "nonce": "wrong-nonce",
+            "preferred_username": "angga@initech.co.id",
+        })
+
+        resp = self.client.get(f"{self.sso_callback_url}?code=auth-code-bad&state={state}", follow=True)
+        self.assertRedirects(resp, self.login_url)
+        self.assertContains(resp, "nonce mismatch")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    @patch("apps.accounts.sso.requests.post")
+    def test_sso_callback_blocks_external_domain(self, mock_post):
+        start = self.client.get(self.sso_login_url)
+        qs = parse_qs(urlparse(start["Location"]).query)
+        state, nonce = qs["state"][0], qs["nonce"][0]
+
+        mock_post.return_value = _mock_token_response(200, {
+            "nonce": nonce,
+            "email": "outsider@gmail.com",
+            "name": "Outsider",
+        })
 
         resp = self.client.get(f"{self.sso_callback_url}?code=auth-code-3&state={state}", follow=True)
         self.assertRedirects(resp, self.login_url)
         self.assertContains(resp, "Only @initech.co.id Microsoft accounts")
         self.assertFalse(User.objects.filter(email="outsider@gmail.com").exists())
 
-    @patch("apps.accounts.sso.requests.get")
     @patch("apps.accounts.sso.requests.post")
-    def test_sso_callback_blocks_deactivated_user(self, mock_post, mock_get):
+    def test_sso_callback_blocks_deactivated_user(self, mock_post):
         User.objects.create_user(
             username="inactive_staff",
             email="inactive@initech.co.id",
             is_active=False,
         )
-        mock_post.return_value = _mock_response(200, {"access_token": "ms-access-token"})
-        mock_get.return_value = _mock_response(200, {"mail": "inactive@initech.co.id"})
-
         start = self.client.get(self.sso_login_url)
-        state = parse_qs(urlparse(start["Location"]).query)["state"][0]
+        qs = parse_qs(urlparse(start["Location"]).query)
+        state, nonce = qs["state"][0], qs["nonce"][0]
+
+        mock_post.return_value = _mock_token_response(200, {
+            "nonce": nonce,
+            "preferred_username": "inactive@initech.co.id",
+        })
 
         resp = self.client.get(f"{self.sso_callback_url}?code=auth-code-4&state={state}", follow=True)
         self.assertRedirects(resp, self.login_url)

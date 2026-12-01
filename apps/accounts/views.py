@@ -22,8 +22,7 @@ from .rate_limit import clear_failed_logins, is_locked_out, record_failed_login
 from .sso import (
     SSOError,
     build_authorize_url,
-    exchange_code_for_token,
-    fetch_microsoft_profile,
+    exchange_code_for_profile,
     generate_pkce_pair,
     get_or_create_sso_user,
     is_microsoft_sso_configured,
@@ -92,14 +91,16 @@ def sso_login(request):
 
     if is_microsoft_sso_configured():
         state = secrets.token_urlsafe(32)
+        nonce = secrets.token_urlsafe(32)
         code_verifier, code_challenge = generate_pkce_pair()
         request.session["sso_state"] = state
+        request.session["sso_nonce"] = nonce
         request.session["sso_code_verifier"] = code_verifier
         if next_url:
             request.session["sso_next"] = next_url
         else:
             request.session.pop("sso_next", None)
-        return redirect(build_authorize_url(request, state, code_challenge))
+        return redirect(build_authorize_url(request, state, code_challenge, nonce))
 
     # Fallback demo hanya untuk pengembangan lokal (DEBUG=True + DEMO_MODE=True)
     if settings.SSO.get("DEMO_MODE", False) and settings.DEBUG:
@@ -121,6 +122,7 @@ def sso_login(request):
 def sso_callback(request):
     """Callback dari Microsoft Entra ID setelah user selesai otorisasi."""
     expected_state = request.session.pop("sso_state", "")
+    expected_nonce = request.session.pop("sso_nonce", "")
     code_verifier = request.session.pop("sso_code_verifier", "")
     next_url = _safe_next_url(request, request.session.pop("sso_next", ""))
 
@@ -139,7 +141,12 @@ def sso_callback(request):
 
     returned_state = request.GET.get("state", "")
     code = request.GET.get("code", "").strip()
-    if not expected_state or not code_verifier or not constant_time_compare(returned_state, expected_state):
+    if (
+        not expected_state
+        or not expected_nonce
+        or not code_verifier
+        or not constant_time_compare(returned_state, expected_state)
+    ):
         messages.error(request, "Invalid or expired Microsoft sign-in session. Please try again.")
         return redirect("accounts:login")
 
@@ -148,8 +155,7 @@ def sso_callback(request):
         return redirect("accounts:login")
 
     try:
-        access_token = exchange_code_for_token(request, code, code_verifier)
-        profile_data = fetch_microsoft_profile(access_token)
+        profile_data = exchange_code_for_profile(request, code, code_verifier, expected_nonce)
         user, _created = get_or_create_sso_user(profile_data)
     except SSOError as exc:
         messages.error(request, str(exc))
