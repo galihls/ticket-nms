@@ -171,6 +171,9 @@
               <th>New Address</th>
             {% endif %}
             <th>Company</th>
+            <th>Created By</th>
+            <th>Updated By</th>
+            <th>Closed By</th>
             <th>Created time</th>
           </tr>
         </thead>
@@ -188,11 +191,14 @@
                 <td class="truncate" style="max-width:180px">{{ ticket.new_address|default:"—" }}</td>
               {% endif %}
               <td>{{ ticket.company|default:"—" }}</td>
+              <td class="nowrap text-sm">{{ ticket.created_by_label }}</td>
+              <td class="nowrap text-sm">{{ ticket.updated_by_label }}</td>
+              <td class="nowrap text-sm">{{ ticket.closed_by_label }}</td>
               <td class="nowrap text-sm">{{ ticket.opened_at|date:"d/m/Y H:i" }}</td>
             </tr>
           {% empty %}
             <tr>
-              <td colspan="{% if has_rc %}10{% else %}7{% endif %}">
+              <td colspan="{% if has_rc %}13{% else %}10{% endif %}">
                 <div class="empty">
                   <div class="empty__title">No tickets in this period</div>
                   <div class="empty__desc">Change date range or Company filter above.</div>

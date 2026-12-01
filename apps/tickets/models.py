@@ -223,6 +223,14 @@ class Ticket(TimeStampedModel):
         settings.AUTH_USER_MODEL, verbose_name="dibuat oleh",
         on_delete=models.SET_NULL, null=True, blank=True, related_name="tickets_created",
     )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="diubah oleh",
+        on_delete=models.SET_NULL, null=True, blank=True, related_name="tickets_updated",
+    )
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="ditutup oleh",
+        on_delete=models.SET_NULL, null=True, blank=True, related_name="tickets_closed",
+    )
 
     objects = TicketQuerySet.as_manager()
 

@@ -61,6 +61,49 @@ def _agent_performance(scope, sort):
     return agents
 
 
+def _attach_actor_names(tickets):
+    """Lengkapi nama Created By, Updated By, dan Closed By (dengan fallback ActivityLog untuk tiket lama)."""
+    need_fallback = [
+        t.number for t in tickets
+        if t.updated_by_id is None or (t.is_closed and t.closed_by_id is None)
+    ]
+    latest_updater = {}
+    latest_closer = {}
+    if need_fallback:
+        update_verbs = [
+            ActivityLog.Verb.TICKET_UPDATE,
+            ActivityLog.Verb.TICKET_REPLY,
+            ActivityLog.Verb.TICKET_NOTE,
+            ActivityLog.Verb.TICKET_REOPEN,
+            ActivityLog.Verb.TICKET_CLOSE,
+        ]
+        logs = (
+            ActivityLog.objects.filter(target_label__in=need_fallback, verb__in=update_verbs)
+            .select_related("actor")
+            .order_by("-created_at")
+        )
+        for log in logs:
+            name = (log.actor.display_name if log.actor else log.actor_label) or ""
+            if not name or name == "System":
+                continue
+            if log.target_label not in latest_updater:
+                latest_updater[log.target_label] = name
+            if log.verb == ActivityLog.Verb.TICKET_CLOSE and log.target_label not in latest_closer:
+                latest_closer[log.target_label] = name
+
+    for t in tickets:
+        t.created_by_label = t.created_by.display_name if t.created_by else "—"
+        t.updated_by_label = (
+            t.updated_by.display_name if t.updated_by
+            else latest_updater.get(t.number, "—")
+        )
+        t.closed_by_label = (
+            (t.closed_by.display_name if t.closed_by else latest_closer.get(t.number, "—"))
+            if t.is_closed else "—"
+        )
+    return tickets
+
+
 def _report_context(request):
     """Konteks bersama halaman pratinjau dan berkas Excel.
 
@@ -75,7 +118,7 @@ def _report_context(request):
     date_range = periods.resolve(request, default=default_preset)
 
     scope = (Ticket.objects.for_export(date_range.start, date_range.end)
-             .select_related("assignee", "created_by"))
+             .select_related("assignee", "created_by", "updated_by", "closed_by"))
 
     company = request.GET.get("company", "").strip()
     if company:
@@ -87,6 +130,7 @@ def _report_context(request):
         outstanding=Count("id", filter=Q(status=Ticket.Status.OUTSTANDING)),
         closed=Count("id", filter=Q(status=Ticket.Status.CLOSED)),
     )
+    tickets = _attach_actor_names(list(scope))
 
     return {
         "period": period,
@@ -101,7 +145,7 @@ def _report_context(request):
             "relocation": scope.filter(ticket_type=Ticket.Type.RELOCATION).count(),
             "change_request": scope.filter(ticket_type=Ticket.Type.CHANGE_REQUEST).count(),
         },
-        "tickets": list(scope),
+        "tickets": tickets,
         "agents": _agent_performance(scope, "total"),
         "donut": charts.donut([
             ("open", "Open", counts["open"]),

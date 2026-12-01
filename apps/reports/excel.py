@@ -126,23 +126,23 @@ def _sheet_detail(wb, ctx):
 
     if has_rc:
         headers = [
-            "Ticket ID", "Subject", "Status", "Level", "Type", 
+            "Ticket ID", "Subject", "Status", "Level", "Type",
             "Problem Type", "Origin Address", "New Site", "New Address",
-            "Close Reason", "Agent", 
+            "Close Reason", "Created By", "Updated By", "Closed By",
             "Created time", "Closed time", "Company"
         ]
-        col_widths = [14, 42, 14, 12, 16, 20, 30, 16, 30, 50, 20, 18, 18, 25]
+        col_widths = [14, 42, 14, 12, 16, 20, 30, 16, 30, 50, 20, 20, 20, 18, 18, 25]
         wrap_cols = (2, 7, 9, 10)
-        center_cols = (3, 4, 5, 8, 12, 13)
+        center_cols = (3, 4, 5, 8, 14, 15)
     else:
         headers = [
-            "Ticket ID", "Subject", "Status", "Level", "Type", 
-            "Problem Type", "Close Reason", "Agent", 
+            "Ticket ID", "Subject", "Status", "Level", "Type",
+            "Problem Type", "Close Reason", "Created By", "Updated By", "Closed By",
             "Created time", "Closed time", "Company"
         ]
-        col_widths = [14, 42, 14, 12, 16, 20, 50, 20, 18, 18, 25]
+        col_widths = [14, 42, 14, 12, 16, 20, 50, 20, 20, 20, 18, 18, 25]
         wrap_cols = (2, 7)
-        center_cols = (3, 4, 5, 9, 10)
+        center_cols = (3, 4, 5, 11, 12)
 
     date_display = _format_date_range(ctx)
     _title_block(ws, f"Ticket Details — {date_display}", date_display, len(headers))
@@ -152,7 +152,18 @@ def _sheet_detail(wb, ctx):
         opened = timezone.localtime(ticket.opened_at)
         closed = timezone.localtime(ticket.closed_at) if ticket.closed_at else None
         status_label = ticket.get_status_display()
-        agent_name = ticket.created_by.display_name if ticket.created_by else "—"
+        created_by_name = getattr(
+            ticket, "created_by_label",
+            ticket.created_by.display_name if ticket.created_by else "—",
+        )
+        updated_by_name = getattr(
+            ticket, "updated_by_label",
+            ticket.updated_by.display_name if ticket.updated_by else "—",
+        )
+        closed_by_name = getattr(
+            ticket, "closed_by_label",
+            (ticket.closed_by.display_name if ticket.closed_by else "—") if ticket.is_closed else "—",
+        )
 
         if has_rc:
             values = [
@@ -166,7 +177,9 @@ def _sheet_detail(wb, ctx):
                 ticket.new_site or "—",
                 ticket.new_address or "—",
                 ticket.close_reason or "—",
-                agent_name,
+                created_by_name,
+                updated_by_name,
+                closed_by_name,
                 opened.strftime("%d/%m/%Y %H:%M"),
                 closed.strftime("%d/%m/%Y %H:%M") if closed else "—",
                 ticket.company or "—",
@@ -180,7 +193,9 @@ def _sheet_detail(wb, ctx):
                 ticket.get_ticket_type_display(),
                 ticket.get_problem_category_display() if ticket.problem_category else "—",
                 ticket.close_reason or "—",
-                agent_name,
+                created_by_name,
+                updated_by_name,
+                closed_by_name,
                 opened.strftime("%d/%m/%Y %H:%M"),
                 closed.strftime("%d/%m/%Y %H:%M") if closed else "—",
                 ticket.company or "—",

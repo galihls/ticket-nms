@@ -378,6 +378,18 @@
               {% if ticket.created_by %}{{ ticket.created_by.display_name }}{% else %}System{% endif %}
             </span>
           </div>
+          {% if ticket.updated_by %}
+            <div class="meta-list__row">
+              <span class="meta-list__key">Updated by</span>
+              <span class="meta-list__val">{{ ticket.updated_by.display_name }}</span>
+            </div>
+          {% endif %}
+          {% if ticket.is_closed and ticket.closed_by %}
+            <div class="meta-list__row">
+              <span class="meta-list__key">Closed by</span>
+              <span class="meta-list__val">{{ ticket.closed_by.display_name }}</span>
+            </div>
+          {% endif %}
         </div>
       </div>
     </div>

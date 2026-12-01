@@ -132,7 +132,9 @@ def _querystring(request, drop=()):
 @login_required
 def ticket_detail(request, number):
     ticket = get_object_or_404(
-        Ticket.objects.select_related("assignee", "created_by"), number=number)
+        Ticket.objects.select_related("assignee", "created_by", "updated_by", "closed_by"),
+        number=number,
+    )
 
     return render(request, "tickets/detail.html", {
         "page_title": ticket.number,
@@ -215,7 +217,17 @@ def ticket_edit(request, number):
     form = TicketForm(request.POST or None, instance=ticket)
 
     if request.method == "POST" and form.is_valid():
-        form.save()
+        ticket = form.save(commit=False)
+        ticket.updated_by = request.user
+        if ticket.status == Ticket.Status.CLOSED:
+            if not ticket.closed_at:
+                ticket.closed_at = timezone.now()
+            if not ticket.closed_by:
+                ticket.closed_by = request.user
+        else:
+            ticket.closed_at = None
+            ticket.closed_by = None
+        ticket.save()
         ActivityLog.record(
             request.user, ActivityLog.Verb.TICKET_UPDATE,
             target_label=ticket.number, subject=ticket.subject,
@@ -255,11 +267,12 @@ def ticket_reply(request, number):
 
         # Catatan tidak lagi mengubah status. Open → Outstanding kini otomatis
         # berdasarkan waktu (lihat Ticket.AUTO_OUTSTANDING_AFTER).
+        ticket.updated_by = request.user
         if not ticket.first_response_at:
             ticket.first_response_at = timezone.now()
-            ticket.save(update_fields=["first_response_at", "updated_at"])
+            ticket.save(update_fields=["first_response_at", "updated_by", "updated_at"])
         else:
-            ticket.save(update_fields=["updated_at"])
+            ticket.save(update_fields=["updated_by", "updated_at"])
 
         verb = (ActivityLog.Verb.TICKET_NOTE if reply.is_private
                 else ActivityLog.Verb.TICKET_REPLY)
@@ -330,12 +343,17 @@ def ticket_update_properties(request, number):
             ticket.problem_detail = prob_det.strip()
             changes.append(f"Detail: {ticket.problem_detail}")
 
-    if ticket.status == Ticket.Status.CLOSED and not ticket.closed_at:
-        ticket.closed_at = timezone.now()
+    if ticket.status == Ticket.Status.CLOSED:
+        if not ticket.closed_at:
+            ticket.closed_at = timezone.now()
+        if not ticket.closed_by:
+            ticket.closed_by = request.user
     elif ticket.status != Ticket.Status.CLOSED:
         ticket.closed_at = None
+        ticket.closed_by = None
 
     if changes:
+        ticket.updated_by = request.user
         ticket.save()
         ActivityLog.record(
             request.user, ActivityLog.Verb.TICKET_UPDATE,
@@ -405,6 +423,8 @@ def ticket_close(request, number):
 
     ticket.status = Ticket.Status.CLOSED
     ticket.closed_at = timezone.now()
+    ticket.closed_by = request.user
+    ticket.updated_by = request.user
     ticket.save()
 
     ActivityLog.record(
@@ -433,6 +453,8 @@ def ticket_reopen(request, number):
         return redirect(ticket)
     ticket.status = Ticket.Status.OUTSTANDING
     ticket.closed_at = None
+    ticket.closed_by = None
+    ticket.updated_by = request.user
     ticket.save()
 
     ActivityLog.record(
@@ -496,11 +518,17 @@ def ticket_bulk(request):
                 if ticket.status == value:
                     continue
                 ticket.status = value
-                ticket.closed_at = (timezone.now() if value == Ticket.Status.CLOSED
-                                    else None)
+                ticket.updated_by = request.user
+                if value == Ticket.Status.CLOSED:
+                    ticket.closed_at = timezone.now()
+                    ticket.closed_by = request.user
+                else:
+                    ticket.closed_at = None
+                    ticket.closed_by = None
                 ticket.save()
                 ActivityLog.record(
-                    request.user, ActivityLog.Verb.TICKET_UPDATE,
+                    request.user,
+                    ActivityLog.Verb.TICKET_CLOSE if value == Ticket.Status.CLOSED else ActivityLog.Verb.TICKET_UPDATE,
                     target_label=ticket.number, subject=ticket.subject,
                     status=ticket.get_status_display(),
                     pic=ticket.requester_phone if ticket.requester_phone else "No PIC number",
@@ -512,6 +540,7 @@ def ticket_bulk(request):
     elif action == "assign:me":
         for ticket in editable:
             ticket.assignee = request.user
+            ticket.updated_by = request.user
             ticket.save()
         messages.success(request, f"{len(editable)} ticket(s) assigned to you.")
     else:
