@@ -231,3 +231,146 @@ class MicrosoftSSOTests(TestCase):
         resp = self.client.get(self.sso_login_url, follow=True)
         self.assertRedirects(resp, self.login_url)
         self.assertContains(resp, "currently disabled")
+
+
+class AgentScoringAndMergeTests(TestCase):
+    def setUp(self):
+        from apps.tickets.models import Company
+        self.client = Client()
+        self.admin = User.objects.create_superuser(
+            username="score_admin", email="admin@initech.co.id", password="pw"
+        )
+        Company.objects.get_or_create(name="ITID")
+
+    def _make_ticket(self, subject, created_by, closed_by=None, status="open",
+                     priority="medium", ticket_type="PR", days_open=0):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.tickets.models import Ticket
+
+        now = timezone.now()
+        opened = now - timedelta(days=days_open)
+        closed = now if status == Ticket.Status.CLOSED else None
+        return Ticket.objects.create(
+            ticket_type=ticket_type,
+            subject=subject,
+            description="Test",
+            status=status,
+            priority=priority,
+            source=Ticket.Source.CHAT,
+            company="ITID",
+            requester_name=created_by.display_name,
+            requester_phone="08123",
+            created_by=created_by,
+            closed_by=closed_by,
+            opened_at=opened,
+            closed_at=closed,
+        )
+
+    def test_scoring_formula_and_ranking_for_level_and_aging_high_priority(self):
+        from apps.accounts.scoring import compute_agent_scores
+        from apps.tickets.models import Ticket
+
+        agent_a = User.objects.create_user(username="agent_a", first_name="Andi", password="pw")
+        agent_b = User.objects.create_user(username="agent_b", first_name="Budi", password="pw")
+        agent_c = User.objects.create_user(username="agent_c", first_name="Citra", password="pw")
+
+        # Agent A: creates 2 (+2) and closes 1 normal (+1) => 3 pts
+        self._make_ticket("T1", created_by=agent_a, closed_by=agent_a, status=Ticket.Status.CLOSED, priority="low", days_open=1)
+        self._make_ticket("T2", created_by=agent_a, status=Ticket.Status.OPEN, priority="medium", days_open=0)
+
+        # Agent B: closes 1 Level High (+3) + closes 1 Medium aged 6 days (+3) => 6 pts
+        self._make_ticket("T3", created_by=self.admin, closed_by=agent_b, status=Ticket.Status.CLOSED, priority="high", days_open=0)
+        self._make_ticket("T4", created_by=self.admin, closed_by=agent_b, status=Ticket.Status.CLOSED, priority="medium", days_open=6)
+
+        # Agent C: closes 1 RC aged 65 days (+3) + closes 1 RC aged 10 days (+1) => 4 pts
+        self._make_ticket("T5", created_by=self.admin, closed_by=agent_c, status=Ticket.Status.CLOSED, priority="medium", ticket_type="RC", days_open=65)
+        self._make_ticket("T6", created_by=self.admin, closed_by=agent_c, status=Ticket.Status.CLOSED, priority="medium", ticket_type="RC", days_open=10)
+
+        agents, top_agents, summary = compute_agent_scores()
+        by_name = {a["name"]: a for a in agents}
+
+        self.assertEqual(by_name["Budi"]["points"], 6)
+        self.assertEqual(by_name["Budi"]["closed_high"], 2)
+        self.assertEqual(by_name["Citra"]["points"], 4)
+        self.assertEqual(by_name["Citra"]["closed_high"], 1)
+        self.assertEqual(by_name["Citra"]["closed_normal"], 1)
+        self.assertEqual(by_name["Andi"]["points"], 3)
+        self.assertEqual(by_name["Andi"]["created"], 2)
+        self.assertEqual(by_name["Andi"]["closed_normal"], 1)
+
+        # Verify leaderboard order (Top 3: Budi 6, Citra 4, score_admin 4 [created 4], Andi 3)
+        self.assertEqual(top_agents[0]["name"], "Budi")
+        self.assertEqual(top_agents[0]["rank"], 1)
+
+        # Verify /akun/agent/ page & Agent Performance Excel export & /tiket/?agent=
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("accounts:agents"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Top Agent Leaderboard")
+        self.assertContains(page, "Budi")
+
+        filtered_tickets = self.client.get(reverse("tickets:list") + f"?agent={agent_b.id}")
+        self.assertEqual(filtered_tickets.status_code, 200)
+        self.assertContains(filtered_tickets, "T3")
+        self.assertContains(filtered_tickets, "T4")
+
+        from io import BytesIO
+        from openpyxl import load_workbook
+        xl_resp = self.client.get(reverse("reports:download") + "?preset=30d&type=agent")
+        self.assertEqual(xl_resp.status_code, 200)
+        wb = load_workbook(BytesIO(xl_resp.content))
+        ws = wb["Agent Performance"]
+        headers = [ws.cell(row=4, column=c).value for c in range(1, ws.max_column + 1)]
+        self.assertIn("Total Points", headers)
+        self.assertIn("Closed High (+3)", headers)
+
+    def test_historical_activity_log_fallback_counts_points(self):
+        from apps.accounts.scoring import compute_agent_scores
+        from apps.tickets.models import Ticket
+
+        legacy_closer = User.objects.create_user(username="legacy_agent", first_name="Dedi", password="pw")
+        t = self._make_ticket(
+            "Legacy High", created_by=self.admin, closed_by=None,
+            status=Ticket.Status.CLOSED, priority="high", days_open=1,
+        )
+        ActivityLog.record(
+            legacy_closer, ActivityLog.Verb.TICKET_CLOSE,
+            target_label=t.number, subject=t.subject, status="Closed",
+        )
+
+        agents, _top, _summary = compute_agent_scores()
+        by_name = {a["name"]: a for a in agents}
+        self.assertEqual(by_name["Dedi"]["closed_high"], 1)
+        self.assertEqual(by_name["Dedi"]["points"], 3)
+
+    def test_merge_user_command_transfers_all_tickets_and_points_to_sso_account(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from apps.accounts.scoring import compute_agent_scores
+        from apps.tickets.models import Ticket
+
+        old_local = User.objects.create_user(username="angga_lokal", first_name="Angga", is_staff=True, password="pw")
+        new_sso = User.objects.create_user(username="agalih", email="agalih@initech.co.id", first_name="Galih")
+
+        self._make_ticket("Old T1", created_by=old_local, closed_by=old_local, status=Ticket.Status.CLOSED, priority="high")
+
+        # Dry-run should not change anything
+        out = StringIO()
+        call_command("merge_user", "angga_lokal", "agalih", "--dry-run", stdout=out)
+        old_local.refresh_from_db()
+        self.assertTrue(old_local.is_active)
+
+        # Real merge transfers ticket + points + admin staff flag and deactivates old user
+        call_command("merge_user", "angga_lokal", "agalih", stdout=out)
+        old_local.refresh_from_db()
+        new_sso.refresh_from_db()
+        self.assertFalse(old_local.is_active)
+        self.assertTrue(new_sso.is_staff)
+
+        agents, _top, _summary = compute_agent_scores()
+        by_user = {a["id"]: a for a in agents}
+        self.assertNotIn(old_local.id, by_user)
+        self.assertEqual(by_user[new_sso.id]["created"], 1)
+        self.assertEqual(by_user[new_sso.id]["closed_high"], 1)
+        self.assertEqual(by_user[new_sso.id]["points"], 4)

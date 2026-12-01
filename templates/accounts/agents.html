@@ -1,55 +1,153 @@
 {% extends "base.html" %}
-{% load ui %}
+{% load ui humanize %}
 
 {% block page_desc %}
   <p class="page-header__desc">
-    Workload per agent — used when dispatching new tickets.
+    Agent performance, points leaderboard, and ticket activity across all recorded tickets.
   </p>
 {% endblock %}
 
 {% block content %}
+
+{# ── Filter periode & info aturan poin ─────────────────────────────────── #}
+<div class="filterbar mb-3">
+  <span class="filterbar__label">Period</span>
+  <div class="chips">
+    {% for value, label in period_choices %}
+      <a href="?period={{ value }}"
+         class="chip {% if selected_period == value %}is-active{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <span class="filterbar__spacer"></span>
+  <span class="filterbar__range">
+    Points: <strong>Open/Create +{{ scoring_rules.create }}</strong> ·
+    <strong>Close +{{ scoring_rules.close_normal }}</strong> ·
+    <strong style="color:var(--danger)">Close High Priority +{{ scoring_rules.close_high }}</strong>
+  </span>
+</div>
+
+{# ── Ringkasan metrik periode ──────────────────────────────────────────── #}
+<div class="grid grid--4 mb-3">
+  <div class="stat">
+    <div class="stat__label">Active Agents</div>
+    <div class="stat__value">{{ summary.total_agents }}</div>
+    <div class="stat__meta">{{ summary.active_scorers }} with points</div>
+  </div>
+  <div class="stat stat--open">
+    <div class="stat__label">Tickets Created</div>
+    <div class="stat__value">{{ summary.total_created|intcomma }}</div>
+    <div class="stat__meta">+{{ scoring_rules.create }} pt each</div>
+  </div>
+  <div class="stat stat--closed">
+    <div class="stat__label">Tickets Closed</div>
+    <div class="stat__value">{{ summary.total_closed|intcomma }}</div>
+    <div class="stat__meta">{{ summary.total_closed_high }} High Priority (+{{ scoring_rules.close_high }} pts)</div>
+  </div>
+  <div class="stat stat--teal">
+    <div class="stat__label">Total Points</div>
+    <div class="stat__value">{{ summary.total_points|intcomma }}</div>
+    <div class="stat__meta">{{ range_label }}</div>
+  </div>
+</div>
+
+{# ── Top Agent Leaderboard (Top 3) ─────────────────────────────────────── #}
+{% if top_agents %}
+  <div class="card mb-3">
+    <div class="card__header">
+      <div>
+        <div class="card__title">Top Agent Leaderboard</div>
+        <div class="card__subtitle">Highest points earned — {{ range_label }}</div>
+      </div>
+      <div class="card__actions">
+        <span class="badge badge--teal">Top {{ top_agents|length }}</span>
+      </div>
+    </div>
+    <div class="card__body">
+      <div class="grid grid--3">
+        {% for agent in top_agents %}
+          <div class="podium podium--{{ agent.rank }}">
+            <div class="row" style="gap:10px;align-items:center">
+              <span class="podium__rank">#{{ agent.rank }}</span>
+              <span class="avatar avatar--lg {{ agent.name|avatar_color }}">{{ agent.initials }}</span>
+              <div style="flex:1 1 auto;min-width:0">
+                <div class="strong truncate" style="color:var(--ink-900)">{{ agent.name }}</div>
+                <div class="text-xs muted truncate">{{ agent.position }}</div>
+              </div>
+              <div class="podium__pts">
+                <strong>{{ agent.points|intcomma }}</strong>
+                <span>pts</span>
+              </div>
+            </div>
+            <div class="podium__breakdown">
+              <span>Created <strong>{{ agent.created }}</strong></span>
+              <span>Closed <strong>{{ agent.closed_normal }}</strong></span>
+              <span class="podium__high">High Closed <strong>{{ agent.closed_high }}</strong></span>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+{# ── Daftar semua agent diurutkan berdasarkan poin ─────────────────────── #}
 <div class="grid grid--3">
   {% for agent in agents %}
     <div class="card">
       <div class="card__body">
         <div class="row" style="gap:12px;align-items:flex-start">
-          <span class="avatar avatar--lg {{ agent.display_name|avatar_color }}">{{ agent.initials }}</span>
+          <span class="avatar avatar--lg {{ agent.name|avatar_color }}">{{ agent.initials }}</span>
           <div style="flex:1 1 auto;min-width:0">
-            <div class="strong" style="color:var(--ink-900)">{{ agent.display_name }}</div>
-            <div class="text-xs muted">{{ agent.position|default:"Agent" }}</div>
-            <div class="text-xs muted truncate">{{ agent.email }}</div>
+            <div class="row row--wrap" style="gap:6px">
+              <span class="strong" style="color:var(--ink-900)">{{ agent.name }}</span>
+              {% if agent.rank %}
+                <span class="badge {% if agent.rank == 1 %}badge--warn{% elif agent.rank <= 3 %}badge--teal{% else %}badge--neutral{% endif %}">#{{ agent.rank }}</span>
+              {% endif %}
+            </div>
+            <div class="text-xs muted">{{ agent.position }}</div>
+            <div class="text-xs muted truncate">{{ agent.email|default:"No email" }}</div>
           </div>
-          {% if agent.is_superuser %}
-            <span class="badge badge--info">Admin</span>
-          {% endif %}
+          <div class="agent-points">
+            <strong>{{ agent.points|intcomma }}</strong>
+            <span>pts</span>
+          </div>
         </div>
 
         <hr class="divider">
 
         <div class="row" style="gap:0;text-align:center">
           <div style="flex:1">
-            <div class="stat__value" style="font-size:19px">{{ agent.open }}</div>
-            <div class="text-xs muted">Open</div>
+            <div class="stat__value" style="font-size:18px">{{ agent.created }}</div>
+            <div class="text-xs muted">Created</div>
           </div>
           <div style="flex:1">
-            <div class="stat__value" style="font-size:19px">{{ agent.outstanding }}</div>
-            <div class="text-xs muted">Outstanding</div>
+            <div class="stat__value" style="font-size:18px">{{ agent.closed }}</div>
+            <div class="text-xs muted">Closed</div>
           </div>
           <div style="flex:1">
-            <div class="stat__value" style="font-size:19px">{{ agent.closed }}</div>
-            <div class="text-xs muted">Close</div>
+            <div class="stat__value" style="font-size:18px;color:var(--danger)">{{ agent.closed_high }}</div>
+            <div class="text-xs muted">High Closed</div>
+          </div>
+          <div style="flex:1">
+            <div class="stat__value" style="font-size:18px">{{ agent.open|add:agent.outstanding }}</div>
+            <div class="text-xs muted">Active</div>
           </div>
         </div>
 
-        <div class="row mt-2 text-xs muted" style="gap:6px">
-          <span class="badge badge--teal">Shift {{ agent.get_shift_display }}</span>
+        <div class="row row--wrap mt-2 text-xs muted" style="gap:6px">
+          <span class="badge badge--teal">Shift {{ agent.shift_display }}</span>
+          {% if agent.is_superuser %}<span class="badge badge--info">Admin</span>{% endif %}
           {% if agent.department %}<span>{{ agent.department }}</span>{% endif %}
         </div>
       </div>
       <div class="card__footer">
-        <a href="{% url 'tickets:list' %}?assignee={{ agent.id }}" class="btn btn--ghost btn--sm">
-          View {{ agent.total }} tickets
+        <a href="{% url 'tickets:list' %}?agent={{ agent.id }}" class="btn btn--ghost btn--sm">
+          View {{ agent.total }} ticket{{ agent.total|pluralize }}
         </a>
+        <span class="spacer"></span>
+        <span class="text-xs muted">
+          +{{ agent.created }} open · +{{ agent.closed_normal }} close · +{{ agent.high_points }} high
+        </span>
       </div>
     </div>
   {% empty %}

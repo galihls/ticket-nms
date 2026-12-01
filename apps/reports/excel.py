@@ -218,24 +218,40 @@ def _sheet_detail(wb, ctx):
 def _sheet_agents(wb, ctx):
     ws = wb.create_sheet("Agent Performance")
     date_display = _format_date_range(ctx)
-    _title_block(ws, f"Agent Performance — {date_display}", date_display, 6)
+    _title_block(
+        ws,
+        f"Agent Performance — {date_display}",
+        f"{date_display} · Points: Created (+1), Closed Normal (+1), Closed High Priority (+3)",
+        8,
+    )
 
-    _header_row(ws, 4, ["Agent", "Position", "Open", "Outstanding", "Close",
-                        "Completion Rate"], [26, 22, 12, 16, 12, 16])
+    _header_row(
+        ws,
+        4,
+        ["Rank", "Agent", "Position", "Created (+1)", "Closed Normal (+1)",
+         "Closed High (+3)", "Total Closed", "Total Points"],
+        [8, 26, 22, 14, 18, 16, 14, 15],
+    )
 
     for i, agent in enumerate(ctx["agents"], start=5):
-        values = [agent["name"], agent["position"], agent["open"],
-                  agent["outstanding"], agent["closed"]]
+        values = [
+            f"#{agent['rank']}" if agent.get("rank") else "—",
+            agent["name"],
+            agent["position"],
+            agent["created"],
+            agent["closed_normal"],
+            agent["closed_high"],
+            agent["closed"],
+            agent["points"],
+        ]
         for col, value in enumerate(values, start=1):
             cell = ws.cell(row=i, column=col, value=value)
             cell.border = BORDER
-            cell.font = Font(size=10)
-            if col >= 3:
+            cell.font = Font(bold=(col in (1, 8)), size=10)
+            if col == 1 or col >= 4:
                 cell.alignment = Alignment(horizontal="center")
-        rate = ws.cell(row=i, column=6, value=agent["rate"] / 100)
-        rate.number_format = "0%"
-        rate.alignment = Alignment(horizontal="center")
-        rate.border = BORDER
+            if col == 8:
+                cell.fill = PatternFill("solid", fgColor=NAVY_SOFT)
     return ws
 
 

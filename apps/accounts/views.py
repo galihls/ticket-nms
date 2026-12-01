@@ -12,6 +12,7 @@ from django.urls import reverse_lazy
 from django.utils.crypto import constant_time_compare
 from django.utils.http import url_has_allowed_host_and_scheme
 
+from apps.core import periods
 from apps.core.models import ActivityLog
 from apps.core.views import admin_required
 from apps.tickets.models import Ticket
@@ -19,6 +20,12 @@ from apps.tickets.models import Ticket
 from .forms import LoginForm, ProfileForm
 from .models import User
 from .rate_limit import clear_failed_logins, is_locked_out, record_failed_login
+from .scoring import (
+    POINTS_CLOSE_HIGH,
+    POINTS_CLOSE_NORMAL,
+    POINTS_CREATE,
+    compute_agent_scores,
+)
 from .sso import (
     SSOError,
     build_authorize_url,
@@ -187,7 +194,14 @@ def profile(request):
         messages.success(request, "Profile updated.")
         return redirect("accounts:profile")
 
-    stats = Ticket.objects.filter(assignee=request.user).aggregate(
+    my_tickets = Ticket.objects.filter(
+        Q(created_by=request.user)
+        | Q(updated_by=request.user)
+        | Q(closed_by=request.user)
+        | Q(assignee=request.user)
+    ).distinct()
+
+    stats = my_tickets.aggregate(
         total=Count("id"),
         open=Count("id", filter=Q(status=Ticket.Status.OPEN)),
         outstanding=Count("id", filter=Q(status=Ticket.Status.OUTSTANDING)),
@@ -200,26 +214,54 @@ def profile(request):
         "form": form,
         "stats": stats,
         "sso": settings.SSO,
-        "recent": Ticket.objects.filter(assignee=request.user)[:6],
+        "recent": my_tickets[:6],
         "activities": ActivityLog.objects.filter(actor=request.user)[:8],
     })
 
 
+AGENT_PERIODS = [
+    ("all", "All Time"),
+    ("this_month", "This Month"),
+    ("last_month", "Last Month"),
+    ("30d", "Last 30 Days"),
+    ("7d", "Last 7 Days"),
+]
+
+
 @admin_required
 def agent_list(request):
-    """Daftar agent + beban kerjanya — dipakai supervisor saat membagi tiket."""
-    agents = (User.objects.filter(is_active=True)
-              .annotate(
-                  total=Count("tickets_assigned"),
-                  open=Count("tickets_assigned",
-                             filter=Q(tickets_assigned__status=Ticket.Status.OPEN)),
-                  outstanding=Count("tickets_assigned",
-                                    filter=Q(tickets_assigned__status=Ticket.Status.OUTSTANDING)),
-                  closed=Count("tickets_assigned",
-                               filter=Q(tickets_assigned__status=Ticket.Status.CLOSED)),
-              ))
+    """Daftar agent, poin performa, dan Top Agent leaderboard."""
+    selected_period = request.GET.get("period", "all")
+    valid_periods = dict(AGENT_PERIODS)
+    if selected_period not in valid_periods:
+        selected_period = "all"
+
+    start = end = None
+    range_label = "All Time (seluruh histori tiket)"
+    if selected_period != "all":
+        # Resolve rentang kalender menggunakan helper periode bersama
+        class _PeriodReq:
+            GET = {"preset": selected_period}
+        date_range = periods.resolve(_PeriodReq(), default=selected_period)
+        start, end = date_range.start, date_range.end
+        range_label = date_range.label
+
+    agents, top_agents, summary = compute_agent_scores(
+        start=start, end=end, include_zero=True,
+    )
+
     return render(request, "accounts/agents.html", {
-        "page_title": "Agents",
+        "page_title": "Agents & Top Agent",
         "breadcrumb": [("Agents", None)],
         "agents": agents,
+        "top_agents": top_agents,
+        "summary": summary,
+        "selected_period": selected_period,
+        "period_choices": AGENT_PERIODS,
+        "range_label": range_label,
+        "scoring_rules": {
+            "create": POINTS_CREATE,
+            "close_normal": POINTS_CLOSE_NORMAL,
+            "close_high": POINTS_CLOSE_HIGH,
+        },
     })

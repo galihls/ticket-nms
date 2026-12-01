@@ -46,6 +46,7 @@ def ticket_list(request):
     priority = request.GET.getlist("priority")
     high_priority = request.GET.get("high_priority", "")
     assignee = request.GET.get("assignee", "")
+    agent = request.GET.get("agent", "")
     group = request.GET.get("group", "")
     q = request.GET.get("q", "").strip()
     sort = request.GET.get("sort", "-opened_at")
@@ -64,6 +65,13 @@ def ticket_list(request):
         qs = qs.filter(assignee=request.user)
     elif assignee:
         qs = qs.filter(assignee_id=assignee)
+    if agent:
+        qs = qs.filter(
+            Q(created_by_id=agent)
+            | Q(updated_by_id=agent)
+            | Q(closed_by_id=agent)
+            | Q(assignee_id=agent)
+        ).distinct()
     if group:
         qs = qs.filter(group=group)
     if q:

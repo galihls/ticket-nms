@@ -6,6 +6,7 @@ from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
+from apps.accounts.scoring import compute_agent_scores
 from apps.core import charts, periods
 from apps.core.models import ActivityLog
 from apps.tickets.models import Ticket
@@ -132,6 +133,10 @@ def _report_context(request):
     )
     tickets = _attach_actor_names(list(scope))
 
+    agents, _top_agents, _agent_summary = compute_agent_scores(
+        start=date_range.start, end=date_range.end, company=company, include_zero=False,
+    )
+
     return {
         "period": period,
         "period_label": dict(ReportExport.Period.choices)[period],
@@ -146,7 +151,7 @@ def _report_context(request):
             "change_request": scope.filter(ticket_type=Ticket.Type.CHANGE_REQUEST).count(),
         },
         "tickets": tickets,
-        "agents": _agent_performance(scope, "total"),
+        "agents": agents,
         "donut": charts.donut([
             ("open", "Open", counts["open"]),
             ("outstanding", "Outstanding", counts["outstanding"]),
