@@ -310,17 +310,28 @@ class AgentScoringAndMergeTests(TestCase):
         self.assertContains(page, "Top Agent Leaderboard")
         self.assertContains(page, "Budi")
 
-        # Regular (non-admin) agent sees ONLY Top 3 on Dashboard (not #4 Andi)
+        # Regular (non-admin) user does NOT see Top 3 Agents on Dashboard
         self.client.force_login(agent_a)
-        dash = self.client.get("/")
-        self.assertEqual(dash.status_code, 200)
-        self.assertContains(dash, "Top 3 Agents")
-        self.assertContains(dash, "Budi")
-        self.assertContains(dash, "Citra")
-        self.assertEqual(len(dash.context["top_agents"]), 3)
-        self.assertNotContains(dash, "Full Leaderboard")
+        dash_user = self.client.get("/")
+        self.assertEqual(dash_user.status_code, 200)
+        self.assertNotContains(dash_user, "Top 3 Agents")
+        self.assertEqual(dash_user.context["top_agents"], [])
 
+        # Staff admin (is_staff=True) DOES see Top 3 Agents on Dashboard
+        staff_admin = User.objects.create_user(username="staff_admin", is_staff=True, password="pw")
+        self.client.force_login(staff_admin)
+        dash_staff = self.client.get("/")
+        self.assertEqual(dash_staff.status_code, 200)
+        self.assertContains(dash_staff, "Top 3 Agents")
+        self.assertContains(dash_staff, "Full Leaderboard")
+        self.assertEqual(len(dash_staff.context["top_agents"]), 3)
+
+        # Superuser DOES see Top 3 Agents on Dashboard
         self.client.force_login(self.admin)
+        dash_super = self.client.get("/")
+        self.assertEqual(dash_super.status_code, 200)
+        self.assertContains(dash_super, "Top 3 Agents")
+        self.assertEqual(len(dash_super.context["top_agents"]), 3)
 
         filtered_tickets = self.client.get(reverse("tickets:list") + f"?agent={agent_b.id}")
         self.assertEqual(filtered_tickets.status_code, 200)

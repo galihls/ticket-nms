@@ -56,9 +56,11 @@ def dashboard(request):
         ("other", "Other", problem_counts["other"]),
     ]
 
-    _, top_agents, _ = compute_agent_scores(
-        start=date_range.start, end=date_range.end, include_zero=False,
-    )
+    top_agents = []
+    if request.user.is_superuser or request.user.is_staff:
+        _, top_agents, _ = compute_agent_scores(
+            start=date_range.start, end=date_range.end, include_zero=False,
+        )
 
     context = {
         "page_title": "Dashboard",

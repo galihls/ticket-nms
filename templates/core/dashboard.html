@@ -62,18 +62,17 @@
     </a>
   </div>
 
-  {# ── Top 3 Agents Leaderboard ─────────────────────────────────────────── #}
+  {# ── Top 3 Agents Leaderboard (hanya untuk Admin & Super Admin) ───────── #}
+  {% if is_admin %}
   <div class="card mb-3">
     <div class="card__header">
       <div>
         <div class="card__title">Top 3 Agents</div>
         <div class="card__subtitle">{{ range.label }} · Open +1 · Close +1 · Close High Priority +3</div>
       </div>
-      {% if is_admin %}
-        <div class="card__actions">
-          <a href="{% url 'accounts:agents' %}" class="btn btn--ghost btn--sm">Full Leaderboard</a>
-        </div>
-      {% endif %}
+      <div class="card__actions">
+        <a href="{% url 'accounts:agents' %}" class="btn btn--ghost btn--sm">Full Leaderboard</a>
+      </div>
     </div>
     <div class="card__body">
       {% if top_agents %}
@@ -109,6 +108,7 @@
       {% endif %}
     </div>
   </div>
+  {% endif %}
 
   {# ── Pie chart + High Priority ─────────────────────────────────────────── #}
   <div class="grid grid--split-left mb-3">
